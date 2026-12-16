@@ -7,13 +7,9 @@ import random
 import time
 
 import numpy as np
-import requests
+from curl_cffi import requests
+from curl_cffi.requests.exceptions import RequestException
 from scipy import optimize
-
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-)
 
 # Seconds to wait between requests so we don't hammer the sites. Tests set this to (0, 0).
 DELAY = (5, 15)
@@ -24,15 +20,17 @@ class ScrapeError(RuntimeError):
 
 
 def session():
-    s = requests.Session()
-    s.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"})
+    # Newegg answers HTTP 403 to python-requests from GitHub's runners (every run since
+    # Oct 19, 2026). curl_cffi sends the same TLS/HTTP2 handshake and headers as real Chrome.
+    s = requests.Session(impersonate="chrome")
+    s.headers.update({"Accept-Language": "en-US,en;q=0.9"})
     return s
 
 
 def get(s, url, **kwargs):
     try:
         r = s.get(url, timeout=60, **kwargs)
-    except requests.RequestException as e:
+    except RequestException as e:
         raise ScrapeError(f"{url}: {e}") from e
     if r.status_code != 200:
         raise ScrapeError(f"{url}: HTTP {r.status_code}")
